@@ -14,6 +14,8 @@ Can one codebase deliver a native Mac and iPhone app alongside a web client? Exa
 - **Move work across a board.** Create a list with a status field, choose **Board** and use a card’s picker to change its status.
 - **[Review a cart](docs/screenshots/native/exact-cart.png).** Add products from the chat, remove items, then choose **Check out** to [prepare an editable request](docs/screenshots/native/exact-checkout.png). You decide when to send it.
 - **Ask about a product.** Choose [Buy or Book](docs/screenshots/native/exact-shopping.png), or [Notify me](docs/screenshots/native/exact-restock.png) for a restock. ExactBot adds the request below your draft so you can edit it before sending.
+- **Organize Mail with labels.** Filter by label, [create or delete labels](docs/screenshots/native/exact-mail-labels.png), and [toggle labels on any conversation](docs/screenshots/native/exact-mail-thread-labels.png).
+- **Look up custom voice IDs.** In Voice settings, [check a custom provider voice ID](docs/screenshots/native/exact-voice-lookup.png) before saving it, or link a saved speech server with optional transcription.
 - **Review an email in chat.** Check the recipients and revise the draft before deciding whether to send it.
 
 ## Run on your Mac
