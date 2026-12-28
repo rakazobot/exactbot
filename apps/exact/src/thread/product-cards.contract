@@ -6,15 +6,19 @@ component ProductCards
     products: ProductCardsRow
     canOffer: bool
     offer: action
+    add: action
+    canAdd: bool
   view
     for current in [products] key=current.photoSet
-      ProductCardsBody(products=current, canOffer=canOffer, offer=offer)
+      ProductCardsBody(products=current, canOffer=canOffer, offer=offer, add=add, canAdd=canAdd)
 
 component ProductCardsBody
   props
     products: ProductCardsRow
     canOffer: bool
     offer: action
+    add: action
+    canAdd: bool
   state photosVisible = false
   state destination = ""
   derive listId = `product-list-${products.id}`
@@ -75,6 +79,9 @@ component ProductCardsBody
               else if canOffer and item.offer != ""
                 SmallButton(label=item.action, height=28, inset=9, font="-exact-caption1", fill="transparent", busy=false,
                   press=offer(item.offer), testId=`product-offer-${products.id}-${i}`)
+                if canAdd and item.action == "Buy" and item.messageId != ""
+                  SmallButton(label="Add to cart", height=28, inset=9, font="-exact-caption1", fill="transparent", busy=false,
+                    press=add(item.messageId, item.index), testId=`product-add-${products.id}-${i}`)
       if not photosVisible and products.photoSet != ""
         row justify-content="flex-start"
           SmallButton(label="Show photos", height=26, inset=9, font="-exact-caption1", fill="transparent", busy=false,

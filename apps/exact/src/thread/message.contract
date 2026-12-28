@@ -19,6 +19,8 @@ component Message
     row: Row
     canOfferProduct: bool
     offerProduct: action
+    addProductToCart: action
+    canAdd: bool
     setupMarks: SetupMarks[]
     settingsTarget: string
     time: Time
@@ -147,7 +149,7 @@ component Message
               if row.kind == "chart"
                 ChartCard(rowId=row.id, title=row.text, frames=chartFrames, visible=chartVisible, retry=retryCharts)
               else if row.kind == "products"
-                ProductCards(products=row.products, canOffer=canOfferProduct, offer=offerProduct)
+                ProductCards(products=row.products, canOffer=canOfferProduct, offer=offerProduct, add=addProductToCart, canAdd=canAdd)
               else if row.kind == "app"
                 McpAppCard(row=row, frames=appFrames, presentations=appPresentations, visible=appVisible, hear=appMessage, closed=appClosed, retry=retryApp, retrying=retryingApp)
               else if row.kind == "ask" or row.kind == "form"

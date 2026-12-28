@@ -12,7 +12,12 @@ import type { Result } from "../../app.contract.d.ts";
 
 type Cards = Result<"thread">["rows"][number]["products"];
 
-export function productCards(id: string, items: readonly ProductItem[]): Cards {
+export function productCards(
+  id: string,
+  items: readonly ProductItem[],
+  messageId = "",
+  offset = 0,
+): Cards {
   const cards = items.flatMap((item, index) => {
     const title = flatProductText(item.title);
     if (!title) return [];
@@ -26,6 +31,8 @@ export function productCards(id: string, items: readonly ProductItem[]): Cards {
     return [
       {
         id: `${index}:${title}`,
+        messageId,
+        index: offset + index,
         title,
         href,
         order: productLinkHref(item.orderHref) ?? "",

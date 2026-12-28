@@ -1,6 +1,8 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
@@ -15,6 +17,8 @@
   "files": [
     "../../../packages/i18n/src/restock-notify.ts",
     "../../../packages/i18n/src/products/product-buy.prompt.ts",
+    "../../../packages/i18n/src/products/cart-checkout.ts",
+    "../../../packages/core/src/messages/product-text.ts",
     "../../../packages/core/src/messages/product-card.ts",
     "../../../packages/core/src/threads/live-thread.ts",
     "../../../packages/core/src/composer/composer-slash.ts",

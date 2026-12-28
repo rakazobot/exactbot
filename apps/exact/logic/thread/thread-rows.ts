@@ -8,6 +8,7 @@ import {
   threadWindowMessages,
 } from "@rakazo/core/live-thread";
 import { newestPageCards, pageCardSuperseded } from "@rakazo/core/page-links";
+import { productOffset } from "@rakazo/core/product-text";
 import { speakable, speechFromBlocks } from "@rakazo/core/speech-text";
 import {
   answerableAskMessageIds,
@@ -279,7 +280,12 @@ function messageRows(message: LiveThreadMessage, at: number, reading: Reading): 
         rows.push({ ...blankRow(id, "chart", at), text: block.name });
         break;
       case "products": {
-        const products = productCards(id, block.items);
+        const products = productCards(
+          id,
+          block.items,
+          message.id,
+          productOffset(displayBlocks, position),
+        );
         if (products.items.length) rows.push({ ...blankRow(id, "products", at), products });
         break;
       }

@@ -69,7 +69,22 @@ shape ImageSkip
   artifactId: string
   name: string
 
+shape ShoppingCart
+  entries: CartEntry[]
+
+shape CartEntry
+  id: string
+  title: string
+  price: string
+
+shape CartDraft
+  error: string
+  text: string
+  only: string[]
+
 shape ProductCardItem
+  messageId: string
+  index: number
   offer: string
   action: string
   variant: string

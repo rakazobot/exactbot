@@ -1,8 +1,12 @@
 {
   "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@rakazo/i18n/restock-notify": ["./shared/restock-notify"],
       "@rakazo/i18n/product-buy": ["./shared/product-buy.prompt"],
+      "@rakazo/i18n/cart-checkout": ["./shared/cart-checkout"],
+      "@rakazo/core/product-text": ["./shared/product-text"],
       "@rakazo/core/product-card": ["./shared/product-card"],
       "@rakazo/contracts": ["./shared/contracts"],
       "@rakazo/contracts/bot-access": ["./shared/bot-access"],

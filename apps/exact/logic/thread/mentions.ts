@@ -67,7 +67,7 @@ async function targets(store: Store, kind: string, id: string) {
  * What a sent message names: each bot whose `@Name` it holds. A name two bots share names the one
  * picked (`picked` holds the picker's option ids).
  */
-export async function messageMentions(
+export async function composerMentions(
   store: Store,
   kind: string,
   id: string,
@@ -80,7 +80,7 @@ export async function messageMentions(
     const chosen = (target: (typeof all)[number]) => picked.includes(optionId(target));
     const known = [...all.filter(chosen), ...all.filter((target) => !chosen(target))];
     const named = splitMentionText(text, known).flatMap((part) => part.target ?? []);
-    return toThreadMentionPayload(named);
+    return named;
   } catch (error) {
     // A bot picked from the list must be named, so its send fails and can be tried again. Without
     // one picked, the words still go; the server reads a group's mentions from them too.
@@ -88,6 +88,10 @@ export async function messageMentions(
     if (picked.length > 0) throw error;
     return [];
   }
+}
+
+export async function messageMentions(...args: Parameters<typeof composerMentions>) {
+  return toThreadMentionPayload(await composerMentions(...args));
 }
 
 export const mentionSources: Pick<Sources, "mentionPicker"> = {

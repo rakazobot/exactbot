@@ -76,6 +76,7 @@ import { spaceBotExportSources } from "./spaces/bot-export.ts";
 import { spaceSources } from "./spaces/spaces.ts";
 import { templateSources } from "./templates/templates.ts";
 import { attachmentSources } from "./thread/attachments.ts";
+import { cartSources } from "./thread/cart.ts";
 import { chartSources } from "./thread/chart-frames.ts";
 import { conversationRequestSources } from "./thread/conversation-requests.ts";
 import { deviceDictationSources } from "./thread/device-dictation.ts";
@@ -170,6 +171,7 @@ const sources: Sources = {
   ...chartSources,
   ...mcpAppFrameSources,
   ...conversationRequestSources,
+  ...cartSources,
   ...messagePinSources,
   ...mentionSources,
   ...draftSources,

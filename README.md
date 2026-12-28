@@ -12,6 +12,7 @@ Can one codebase deliver a native Mac and iPhone app alongside a web client? Exa
 
 - **Ask a side question.** Send `/btw` followed by your question in a bot chat. The back arrow returns to the main conversation. Reopen the side chat from the original message, even if you left a draft.
 - **Move work across a board.** Create a list with a status field, choose **Board** and use a card’s picker to change its status.
+- **[Review a cart](docs/screenshots/native/exact-cart.png).** Add products from the chat, remove items, then choose **Check out** to [prepare an editable request](docs/screenshots/native/exact-checkout.png). You decide when to send it.
 - **Ask about a product.** Choose [Buy or Book](docs/screenshots/native/exact-shopping.png), or [Notify me](docs/screenshots/native/exact-restock.png) for a restock. ExactBot adds the request below your draft so you can edit it before sending.
 - **Review an email in chat.** Check the recipients and revise the draft before deciding whether to send it.
 

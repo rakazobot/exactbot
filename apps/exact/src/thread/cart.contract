@@ -1,0 +1,50 @@
+use ShoppingCart, CartDraft from "./shapes.contract"
+use Reply from "../shapes.contract"
+
+members ThreadPane
+  derive cartThread = showingThread and not inSide and not thread.viewingHistory ? thread.threadId : ""
+  resource cart = shoppingCart(kind, id, cartThread) with `${visit}:${attempt}` as shape ShoppingCart else empty()
+  mutation cartChange as shape Reply refreshes cart
+  mutation prepared as shape CartDraft refreshes cart then receiveCart
+  state cartOpen = ""
+  state cartOwner = ""
+  state checkoutRevision = 0
+  state checkoutVisit = 0
+  state cartNotice = ""
+  derive cartBusy = pending(cartChange) or pending(prepared)
+  derive cartError = cartOwner == cartThread ? match cartChange { case some(r) => r.error, case none => "" } : ""
+  derive cartIds = cart.entries.map(e => e.id)
+  action addProductToCart(messageId: string, index: number)
+    if canOfferProduct and cartThread != "" and not cartBusy
+      cartOwner = cartThread
+      cartNotice = ""
+      send cartChange = addProduct(kind, id, cartThread, messageId, index)
+  action removeCartEntries(ids: string[])
+    if cartThread != "" and not cartBusy and ids.length > 0
+      cartOwner = cartThread
+      cartNotice = ""
+      send cartChange = removeProducts(kind, id, cartThread, ids)
+  action toggleCart
+    cartOpen = cartOpen == cartThread ? "" : cartThread
+    cartNotice = ""
+  action checkOut
+    if canOfferProduct and cartOpen == cartThread and cartThread != "" and not cartBusy
+      cartOwner = cartThread
+      checkoutRevision = draftRevision
+      checkoutVisit = visit
+      cartNotice = ""
+      send prepared = prepareCart(kind, id, cartThread, cartIds, draft, mentioned)
+  action receiveCart
+    if cartThread != "" and cartOwner == cartThread and cartOpen == cartThread and checkoutVisit == visit
+      match prepared
+        case some(result)
+          if result.error != ""
+            cartNotice = result.error
+          else if not canOfferProduct or draftRevision != checkoutRevision
+            cartNotice = "Your draft changed. Review the cart and try again."
+          else if result.text != "" and result.only.length > 0
+            offerProduct(result.text)
+            cartOpen = ""
+            send cartChange = removeProducts(kind, id, cartThread, result.only)
+        case none
+          cartNotice = "Could not check out. Try again."

@@ -68,6 +68,8 @@ const TYPES_ONLY = { contracts: "contracts/src/index" };
 const CODE = {
   "restock-notify": "i18n/src/restock-notify",
   "product-buy.prompt": "i18n/src/products/product-buy.prompt",
+  "cart-checkout": "i18n/src/products/cart-checkout",
+  "product-text": "core/src/messages/product-text",
   "product-card": "core/src/messages/product-card",
   "network-host": "contracts/src/clients/network-host",
   "phone-pairing": "contracts/src/clients/phone-pairing",
@@ -178,6 +180,8 @@ for (const file of globSync("{contracts,core}/src/**/*.d.ts", { cwd: packages })
 
 /** The ambient module a specifier written in `from` names, or the specifier itself for an installed package. */
 function moduleId(from, specifier) {
+  if (from === CODE["cart-checkout"] && specifier === "@rakazo/core")
+    return `${SCOPE}/core/src/composer/composer-mentions`;
   if (from === CODE["product-buy.prompt"] && specifier === "@rakazo/core")
     return `${SCOPE}/${CODE["product-card"]}`;
   if (specifier === "@rakazo/contracts") return `${SCOPE}/${ENTRIES.contracts}`;
@@ -253,6 +257,7 @@ const productTemplates = {
   name: "product-templates",
   setup(build) {
     build.onResolve({ filter: /^@rakazo\/core$/ }, ({ importer }) => {
+      if (importer.endsWith("/cart-checkout.ts")) return { path: join(app, "tools/cart-core.ts") };
       if (/(product-buy\.prompt|restock-notify)\.ts$/.test(importer))
         return {
           path: join(
@@ -264,7 +269,7 @@ const productTemplates = {
         };
     });
     build.onResolve({ filter: /^@lingui\/core\/macro$/ }, ({ importer }) => {
-      if (/(product-buy\.prompt|restock-notify)\.ts$/.test(importer))
+      if (/(cart-checkout|product-buy\.prompt|restock-notify)\.ts$/.test(importer))
         return { path: join(app, "tools/english-template.ts") };
     });
   },
