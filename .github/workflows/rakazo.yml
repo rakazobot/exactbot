@@ -1,0 +1,27 @@
+name: Propose a Rakazo update
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 7 * * 1"
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Open one review at a time
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ -n "$(gh pr list --head sync/rakazo --json number --jq '.[].number')" ]; then exit 0; fi
+          node scripts/rakazo.mjs update
+          git diff --quiet rakazo.lock && exit 0
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git switch -c sync/rakazo
+          git commit -m "Update pinned Rakazo workspace" rakazo.lock
+          git push origin HEAD
+          gh pr create --base main --head sync/rakazo --title "Update pinned Rakazo workspace" --body 'Run pnpm run setup, pnpm parity and pnpm run verify on macOS before merging.'

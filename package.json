@@ -1,0 +1,17 @@
+{
+	"name": "exactbot",
+	"private": true,
+	"packageManager": "pnpm@12.18.0",
+	"scripts": {
+		"setup": "node scripts/rakazo.mjs setup",
+		"sync": "node scripts/rakazo.mjs sync",
+		"build": "node scripts/rakazo.mjs build",
+		"dev": "node scripts/rakazo.mjs dev",
+		"verify": "node scripts/rakazo.mjs verify",
+		"benchmark": "node scripts/rakazo.mjs benchmark",
+		"parity": "node scripts/rakazo.mjs parity",
+		"update": "node scripts/rakazo.mjs update",
+		"metrics": "node scripts/metrics.mjs",
+		"backend": "node scripts/rakazo.mjs backend"
+	}
+}

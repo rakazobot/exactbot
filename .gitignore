@@ -1,0 +1,8 @@
+.rakazo/
+node_modules/
+test-report/
+.env*
+.DS_Store
+build/
+target/
+*.log
