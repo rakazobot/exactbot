@@ -481,3 +481,19 @@ test "routine, helper bot and onboarding rows read as the other clients word the
   clock data
   expect tree missing "ask-m4#0"
   expect tree missing "answer-error"
+
+test "a restock request preserves the draft and never offers an insecure listing"
+  answer fetch "https://rakazo.test/rpc/threads/get" with 200 {"json":{"threadId":"t1","botId":"b1","cursor":1,"olderCursor":null,"run":null,"messages":[{"id":"m3","threadId":"t1","seq":1,"role":"bot","createdAt":"2026-01-01T09:00:00.000Z","blocks":[{"kind":"products","items":[{"title":"Day pack","href":"https://shop.example.test/day-pack","inStock":false,"variant":"20 L","price":"$35","images":["https://shop.example.test/pack.png"]},{"title":"Small pouch","href":"http://shop.example.test/pouch","images":["http://shop.example.test/pouch.png"]}]}]}]}}
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  tap "chat-b1"
+  clock data
+  clock settle
+  expect tree missing "product-offer-m3#0-1"
+  type "composer" "For the hike."
+  tap "product-offer-m3#0-0"
+  clock settle
+  expect text "composer" == "For the hike.\n\nNotify me when \"Day pack\" (20 L) is back in stock: https://shop.example.test/day-pack"

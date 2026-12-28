@@ -13,6 +13,7 @@ component PeerDialog
     visit: number
     shares: bool
     closePeer: action
+    offerProduct: action
     openPage: action
     viewPicture: action
     keep: action
@@ -93,7 +94,7 @@ component PeerDialog
                 for card in line.cards key=card.id
                   match card.products
                     case some(products)
-                      ProductCards(products=products)
+                      ProductCards(products=products, canOffer=false, offer=offerProduct)
                     case none
                       ChartCard(rowId=card.id, title=card.name, frames=(frames.chat == peer.chartHistoryId ? frames.items : []),
                         visible=chartVisible, retry=retryCharts)

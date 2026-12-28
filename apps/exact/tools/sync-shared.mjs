@@ -66,6 +66,9 @@ const declarations = join(out, ".declarations");
 const SCOPE = "rakazo-shared";
 const TYPES_ONLY = { contracts: "contracts/src/index" };
 const CODE = {
+  "restock-notify": "i18n/src/restock-notify",
+  "product-buy.prompt": "i18n/src/products/product-buy.prompt",
+  "product-card": "core/src/messages/product-card",
   "network-host": "contracts/src/clients/network-host",
   "phone-pairing": "contracts/src/clients/phone-pairing",
   computer: "contracts/src/computers/computer",
@@ -175,6 +178,8 @@ for (const file of globSync("{contracts,core}/src/**/*.d.ts", { cwd: packages })
 
 /** The ambient module a specifier written in `from` names, or the specifier itself for an installed package. */
 function moduleId(from, specifier) {
+  if (from === CODE["product-buy.prompt"] && specifier === "@rakazo/core")
+    return `${SCOPE}/${CODE["product-card"]}`;
   if (specifier === "@rakazo/contracts") return `${SCOPE}/${ENTRIES.contracts}`;
   const contractsEntry = specifier.match(/^@rakazo\/contracts\/(.+)$/)?.[1];
   if (contractsEntry && CODE[contractsEntry]) return `${SCOPE}/${CODE[contractsEntry]}`;
@@ -243,6 +248,28 @@ const markdownEntities = {
   },
 };
 
+// Exact uses English. Keep the listing data and the request wording in the shared templates.
+const productTemplates = {
+  name: "product-templates",
+  setup(build) {
+    build.onResolve({ filter: /^@rakazo\/core$/ }, ({ importer }) => {
+      if (/(product-buy\.prompt|restock-notify)\.ts$/.test(importer))
+        return {
+          path: join(
+            packages,
+            importer.endsWith("restock-notify.ts")
+              ? "core/src/messages/restock-notify.ts"
+              : "core/src/messages/product-card.ts",
+          ),
+        };
+    });
+    build.onResolve({ filter: /^@lingui\/core\/macro$/ }, ({ importer }) => {
+      if (/(product-buy\.prompt|restock-notify)\.ts$/.test(importer))
+        return { path: join(app, "tools/english-template.ts") };
+    });
+  },
+};
+
 // One bundle per entry, with what they share (the contracts' schemas) in a chunk loaded once.
 const bundle = await Bun.build({
   entrypoints: Object.values(CODE).map((entry) => join(packages, `${entry}.ts`)),
@@ -252,7 +279,7 @@ const bundle = await Bun.build({
   splitting: true,
   naming: { entry: "[name].js", chunk: "chunk-[hash].js" },
   external: ["zod", "@orpc/contract"],
-  plugins: [json5Module, markdownEntities],
+  plugins: [json5Module, markdownEntities, productTemplates],
 });
 if (!bundle.success) {
   for (const log of bundle.logs) console.error(log);

@@ -266,6 +266,11 @@ component ThreadPane
     after(1500, again)
   action again
     attempt = attempt + 1
+  derive canOfferProduct = showingThread and activeThreadKey == chatKey and draftRestored and not pending(sent) and not dictationBusy and not attaching and pointPath == "" and peerId == ""
+  action offerProduct(request: string)
+    if canOfferProduct and request != ""
+      edit(draft.trim() == "" ? request : `${draft}\n\n${request}`)
+      focus("composer")
   action edit(v: string)
     if draft != v
       if page.platform == "ios" and selectedExcerpts.length > 0
@@ -713,7 +718,7 @@ component ThreadPane
           if olderError != "" and not pending(older)
             Refusal(message=olderError, testId="older-error")
         for r in shownRows key=r.id
-          Message(row=r, time=time, bubble=shownChat.bubble, open=openSteps.includes(r.id), busy=pending(answered),
+          Message(row=r, offerProduct=offerProduct, canOfferProduct=canOfferProduct, time=time, bubble=shownChat.bubble, open=openSteps.includes(r.id), busy=pending(answered),
             setupMarks=setup, settingsTarget=(page.platform == "macos" ? "settings" : "_self"),
             answer=answer, toggle=toggleSteps, chartFrames=(charts.chat == chatKey ? charts.items : []), chartVisible=chartVisible, appFrames=(shownMcpApps.chat == chatKey ? shownMcpApps.items : []), appVisible=mcpAppVisible, appPresentations=appPresentations, appMessage=hearMcpApp, appClosed=closeMcpApp, retryApp=retryMcpApp, retryingApp=pending(retriedMcpApp), pageFrames=shownPagePreviews, pageVisible=pagePreviewVisible, scrollPagePreviews=scrollPagePreviews, retryCharts=retryCharts, hovered=(r.messageId != "" and (r.messageId == hoveredId or r.messageId == focusedId)),
             pointer=(page.platform != "ios" and (floatingTitle or page.platform == "macos")),
@@ -781,7 +786,7 @@ component ThreadPane
           if viewing != ""
             image viewing alt=viewingName max-width="100%" max-height="80vh" object-fit="contain" align-self="center"
               border-radius="radius.card" testId="picture-full"
-      PeerDialog(kind=kind, botId=id, botName=shownChat.name, peerId=peerId, peerName=peerName, visit=peerOpens,
+      PeerDialog(offerProduct=offerProduct, kind=kind, botId=id, botName=shownChat.name, peerId=peerId, peerName=peerName, visit=peerOpens,
         shares=shares, closePeer=closePeer, openPage=openPage, viewPicture=viewPicture, keep=keep)
       if loadFailed and not showingThread
         column position="absolute" inset=0 align-items="center" justify-content="center"

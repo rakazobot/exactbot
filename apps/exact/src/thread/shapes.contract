@@ -70,6 +70,10 @@ shape ImageSkip
   name: string
 
 shape ProductCardItem
+  offer: string
+  action: string
+  variant: string
+  order: string
   id: string
   title: string
   price: string

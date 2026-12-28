@@ -8,10 +8,14 @@
     "rootDir": "../../../packages",
     "outDir": "../shared/.declarations",
     "paths": {
+      "@rakazo/core": ["./product-core.d.ts"],
       "@rakazo/contracts": ["../../../packages/contracts/src/index.ts"]
     }
   },
   "files": [
+    "../../../packages/i18n/src/restock-notify.ts",
+    "../../../packages/i18n/src/products/product-buy.prompt.ts",
+    "../../../packages/core/src/messages/product-card.ts",
     "../../../packages/core/src/threads/live-thread.ts",
     "../../../packages/core/src/composer/composer-slash.ts",
     "../../../packages/core/src/messages/attachments.ts",

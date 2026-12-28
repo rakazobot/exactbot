@@ -4,13 +4,17 @@ use SmallButton from "../ui/buttons.contract"
 component ProductCards
   props
     products: ProductCardsRow
+    canOffer: bool
+    offer: action
   view
     for current in [products] key=current.photoSet
-      ProductCardsBody(products=current)
+      ProductCardsBody(products=current, canOffer=canOffer, offer=offer)
 
 component ProductCardsBody
   props
     products: ProductCardsRow
+    canOffer: bool
+    offer: action
   state photosVisible = false
   state destination = ""
   derive listId = `product-list-${products.id}`
@@ -49,6 +53,8 @@ component ProductCardsBody
                 button appearance="none" press=ask(item.href) background-color="transparent" color="link-ink"
                   text-align="start" padding=0 min-height="control.xs" testId=`product-open-${products.id}-${i}`
                   text item.title font="-exact-subheadline" font-weight=600
+              if item.variant != ""
+                text item.variant font="-exact-caption1" color="muted-foreground"
               if item.price != ""
                 text item.price font="-exact-footnote" font-weight=600
               if item.store != ""
@@ -63,6 +69,12 @@ component ProductCardsBody
                     text item.reviews font="-exact-caption1" color="muted-foreground" testId=`product-reviews-${products.id}-${i}`
               if item.badge != ""
                 text item.badge font="-exact-caption1" color="muted-foreground"
+              if item.order != ""
+                SmallButton(label="View order", height=28, inset=9, font="-exact-caption1", fill="transparent", busy=false,
+                  press=ask(item.order), testId=`product-order-${products.id}-${i}`)
+              else if canOffer and item.offer != ""
+                SmallButton(label=item.action, height=28, inset=9, font="-exact-caption1", fill="transparent", busy=false,
+                  press=offer(item.offer), testId=`product-offer-${products.id}-${i}`)
       if not photosVisible and products.photoSet != ""
         row justify-content="flex-start"
           SmallButton(label="Show photos", height=26, inset=9, font="-exact-caption1", fill="transparent", busy=false,

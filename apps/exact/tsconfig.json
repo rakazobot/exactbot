@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
     "paths": {
+      "@rakazo/i18n/restock-notify": ["./shared/restock-notify"],
+      "@rakazo/i18n/product-buy": ["./shared/product-buy.prompt"],
+      "@rakazo/core/product-card": ["./shared/product-card"],
       "@rakazo/contracts": ["./shared/contracts"],
       "@rakazo/contracts/bot-access": ["./shared/bot-access"],
       "@rakazo/contracts/collections": ["./shared/collections"],
