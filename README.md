@@ -2,7 +2,7 @@
 
 An AI assistant for macOS, iOS and the web built with [Expo Exact](https://github.com/expo/exact). ExactBot connects to [Rakazo](https://github.com/elie222/rakazo), an open source, self-hosted [Grok Bot alternative](https://rakazo.com/grok-bot-alternative/).
 
-[Explore ExactBot](https://rakazo.com/exactbot?utm_source=github&utm_medium=referral&utm_campaign=exactbot) · [Run on your Mac](#run-on-your-mac) · [Benchmarks](#benchmarks) · [Source](apps/exact/)
+[Explore ExactBot](https://rakazo.com/exactbot?utm_source=github&utm_medium=referral&utm_campaign=exactbot) · [Run on your Mac](#run-on-your-mac) · [Benchmarks](#benchmarks) · [Compare with BloodBot](https://github.com/rakazobot/bloodbot) · [Source](apps/exact/)
 
 ![ExactBot on macOS showing an editable email draft with sample recipients and Send and Discard controls in chat](media/exact-draft.png)
 
@@ -42,7 +42,20 @@ Leave the demo API running. In another terminal inside ExactBot, set the same `E
 
 ## Benchmarks
 
-In an [early comparison](https://github.com/elie222/rakazo/blob/25172c656447ef1caea8a082f23d6feafd0d88fe/apps/blood-bot/README.md#benchmarks), Exact used **227 MiB at idle** and **249 MiB while switching chats**. Rakazo Electron 0.34.0 used 306 MiB and 675 MiB, respectively. Exact also used more CPU time for 100 switches, at 41.93 seconds versus 6.65 seconds.
+We built two experimental native clients against the same [Rakazo](https://github.com/elie222/rakazo) server to compare against Electron:
+
+- **ExactBot** (this repo) — cross-platform (macOS, iOS and web), written in Expo Exact (Contract UI, TypeScript logic, Rust engine).
+- **[BloodBot](https://github.com/rakazobot/bloodbot)** — macOS-only, written in Blood with Metal UI.
+
+In an [early comparison](https://github.com/elie222/rakazo/blob/25172c656447ef1caea8a082f23d6feafd0d88fe/apps/blood-bot/README.md#benchmarks):
+
+| Median | ExactBot | [BloodBot](https://github.com/rakazobot/bloodbot) | Rakazo Electron 0.34.0 |
+| --- | ---: | ---: | ---: |
+| Platforms | macOS, iOS, web | macOS | macOS, Windows, Linux |
+| App size on disk | 105 MiB | **17 MiB** | 635 MiB |
+| Idle memory | 227 MiB | **70 MiB** | 306 MiB |
+| Memory while switching chats | 249 MiB | **178 MiB** | 675 MiB |
+| CPU time for 100 switches | 41.93 s | **0.82 s** | 6.65 s |
 
 These are historical medians from three runs on an Apple M4 Pro with macOS 27.2.1. We measured each client’s process tree while alternating between an empty chat and a 100-message chat. The Exact development build ran extra view inspection and encountered failed billing requests. CPU time includes automation overhead. Features and drivers differed across builds.
 
