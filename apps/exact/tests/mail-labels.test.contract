@@ -1,0 +1,101 @@
+size 390x844
+answer fetch "https://rakazo.test/api/auth/capabilities" with 200 {"passwordAuth":true,"passwordReset":false,"resetUrl":null,"demoAccount":null}
+answer fetch "https://rakazo.test/api/auth/sign-in/email" with 200 {"token":"fixture-token.signature"}
+answer fetch "https://rakazo.test/rpc/me" with 200 {"json":{"userId":"u1","name":"Ada","email":"ada@rakazo.test","spaceId":"s1","labs":["mail"]}}
+answer fetch "https://rakazo.test/rpc/spaces/list" with 200 {"json":{"current":{"id":"s1","name":"Personal"},"spaces":[{"id":"s1","name":"Personal","groups":[],"bots":[]}]}}
+answer fetch "https://rakazo.test/rpc/runs/list" with 200 {"json":{"runs":[]}}
+answer fetch "https://rakazo.test/rpc/mail/mailboxes" with 200 {"json":[{"id":"inbox","address":"research@example.com"}]}
+answer fetch "https://rakazo.test/rpc/mail/labels/list" with 200 {"json":[{"id":"lbl-urgent","mailboxId":"inbox","name":"Urgent","color":null,"createdAt":"2026-05-01T00:00:00Z"}]}
+answer fetch "https://rakazo.test/rpc/mail/threads" with 200 {"json":{"threads":[{"id":"review","subject":"Launch review","mailboxId":"inbox","fromName":"Research","lastMessageId":"note","unread":false,"labelIds":["lbl-urgent"]},{"id":"notes","subject":"Weekly notes","mailboxId":"inbox","fromName":"Team","lastMessageId":"note2","unread":false,"labelIds":[]}]}}
+
+test "Mail labels can be created, filtered, and deleted with confirmation"
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  tap "open-activity"
+  clock data
+  clock settle
+  type "workspace-app" "mail"
+  clock data
+  expect tree has "mail-label-filter"
+  expect tree has "workspace-row-review"
+  expect tree has "workspace-row-notes"
+  answer fetch "https://rakazo.test/rpc/mail/threads" with 200 {"json":{"threads":[{"id":"review","subject":"Launch review","mailboxId":"inbox","fromName":"Research","lastMessageId":"note","unread":false,"labelIds":["lbl-urgent"]}]}}
+  type "mail-label-filter" "lbl-urgent"
+  clock data
+  expect fetch "https://rakazo.test/rpc/mail/threads" body.json == {"mailboxId":"inbox","folder":"inbox","labelId":"lbl-urgent"}
+  expect tree has "workspace-row-review"
+  expect tree missing "workspace-row-notes"
+  tap "mail-labels-manage"
+  expect disabled "mail-label-create"
+  type "mail-label-name" "  Follow up  "
+  answer fetch "https://rakazo.test/rpc/mail/labels/create" with 409 {"json":{"message":"Label already exists"}}
+  tap "mail-label-create"
+  clock data
+  expect text "mail-label-create-error" == "Label already exists"
+  expect text "mail-label-name" == "  Follow up  "
+  answer fetch "https://rakazo.test/rpc/mail/labels/create" with 200 {"json":{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}}
+  answer fetch "https://rakazo.test/rpc/mail/labels/list" with 200 {"json":[{"id":"lbl-urgent","mailboxId":"inbox","name":"Urgent","color":null,"createdAt":"2026-05-01T00:00:00Z"},{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}]}
+  tap "mail-label-create"
+  clock data
+  expect fetch "https://rakazo.test/rpc/mail/labels/create" body.json == {"mailboxId":"inbox","name":"Follow up"}
+  expect text "mail-label-name" == ""
+  expect tree missing "mail-label-create-error"
+  expect tree has "mail-label-delete-lbl-follow"
+  tap "mail-label-delete-lbl-urgent"
+  clock settle
+  expect tree has "mail-label-delete-dialog"
+  tap "mail-label-delete-cancel"
+  expect fetch "https://rakazo.test/rpc/mail/labels/delete" times == 0
+  tap "mail-label-delete-lbl-urgent"
+  clock settle
+  answer fetch "https://rakazo.test/rpc/mail/labels/delete" with 200 {"json":{"ok":true}}
+  answer fetch "https://rakazo.test/rpc/mail/labels/list" with 200 {"json":[{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}]}
+  answer fetch "https://rakazo.test/rpc/mail/threads" with 200 {"json":{"threads":[{"id":"review","subject":"Launch review","mailboxId":"inbox","fromName":"Research","lastMessageId":"note","unread":false,"labelIds":[]},{"id":"notes","subject":"Weekly notes","mailboxId":"inbox","fromName":"Team","lastMessageId":"note2","unread":false,"labelIds":[]}]}}
+  tap "mail-label-delete-confirm"
+  clock data
+  expect fetch "https://rakazo.test/rpc/mail/labels/delete" body.json == {"mailboxId":"inbox","labelId":"lbl-urgent"}
+  expect tree missing "mail-label-delete-lbl-urgent"
+  expect text "mail-label-filter" == ""
+  expect tree has "workspace-row-notes"
+
+test "Labels can be applied and removed on a mail conversation"
+  answer fetch "https://rakazo.test/rpc/mail/labels/list" with 200 {"json":[{"id":"lbl-urgent","mailboxId":"inbox","name":"Urgent","color":null,"createdAt":"2026-05-01T00:00:00Z"},{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}]}
+  answer fetch "https://rakazo.test/rpc/mail/thread" with 200 {"json":{"id":"review","mailboxId":"inbox","subject":"Launch review","labels":[{"id":"lbl-urgent","mailboxId":"inbox","name":"Urgent","color":null,"createdAt":"2026-05-01T00:00:00Z"}],"messages":[{"id":"note","fromAddress":"team@example.com","to":["research@example.com"],"text":"The launch is ready for review.","sent":false,"readAt":"2026-05-02","archivedAt":null,"attachments":[]}]}}
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  tap "open-activity"
+  clock data
+  clock settle
+  type "workspace-app" "mail"
+  clock data
+  tap "workspace-row-review"
+  clock data
+  expect tree has "mail-thread-label-lbl-urgent"
+  expect tree missing "mail-thread-label-lbl-follow"
+  tap "mail-thread-labels-toggle"
+  expect tree has "mail-thread-label-toggle-lbl-urgent"
+  expect tree has "mail-thread-label-toggle-lbl-follow"
+  answer fetch "https://rakazo.test/rpc/mail/labels/setOnThread" with 200 {"json":[{"id":"lbl-urgent","mailboxId":"inbox","name":"Urgent","color":null,"createdAt":"2026-05-01T00:00:00Z"},{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}]}
+  answer fetch "https://rakazo.test/rpc/mail/thread" with 200 {"json":{"id":"review","mailboxId":"inbox","subject":"Launch review","labels":[{"id":"lbl-urgent","mailboxId":"inbox","name":"Urgent","color":null,"createdAt":"2026-05-01T00:00:00Z"},{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}],"messages":[{"id":"note","fromAddress":"team@example.com","to":["research@example.com"],"text":"The launch is ready for review.","sent":false,"readAt":"2026-05-02","archivedAt":null,"attachments":[]}]}}
+  tap "mail-thread-label-toggle-lbl-follow"
+  clock data
+  expect fetch "https://rakazo.test/rpc/mail/labels/setOnThread" body.json == {"mailboxId":"inbox","threadId":"review","labelIds":["lbl-urgent","lbl-follow"]}
+  expect tree has "mail-thread-label-lbl-urgent"
+  expect tree has "mail-thread-label-lbl-follow"
+  answer fetch "https://rakazo.test/rpc/mail/labels/setOnThread" with 200 {"json":[{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}]}
+  answer fetch "https://rakazo.test/rpc/mail/thread" with 200 {"json":{"id":"review","mailboxId":"inbox","subject":"Launch review","labels":[{"id":"lbl-follow","mailboxId":"inbox","name":"Follow up","color":null,"createdAt":"2026-05-02T00:00:00Z"}],"messages":[{"id":"note","fromAddress":"team@example.com","to":["research@example.com"],"text":"The launch is ready for review.","sent":false,"readAt":"2026-05-02","archivedAt":null,"attachments":[]}]}}
+  tap "mail-thread-label-toggle-lbl-urgent"
+  clock data
+  expect fetch "https://rakazo.test/rpc/mail/labels/setOnThread" body.json == {"mailboxId":"inbox","threadId":"review","labelIds":["lbl-follow"]}
+  expect tree missing "mail-thread-label-lbl-urgent"
+  expect tree has "mail-thread-label-lbl-follow"
+  answer fetch "https://rakazo.test/rpc/mail/labels/setOnThread" with 400 {"json":{"message":"Too many labels"}}
+  tap "mail-thread-label-toggle-lbl-urgent"
+  clock data
+  expect text "mail-thread-labels-error" == "Too many labels"

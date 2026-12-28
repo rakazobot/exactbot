@@ -1,11 +1,15 @@
 use WorkspaceApp from "./workspace.contract"
 use MailDraft from "./mail-drafts.contract"
-use Reply from "../shapes.contract"
-use SettingsPage, SettingsSection, SettingsButton, SettingsError, SettingsRow, NavRow from "../ui/settings.contract"
+use Reply, Page from "../shapes.contract"
+use SettingsPage, SettingsSection, SettingsButton, SettingsError, SettingsRow, SwitchRow, NavRow from "../ui/settings.contract"
 
 shape MailAccount
   id: string
   address: string
+
+shape MailLabel
+  id: string
+  name: string
 
 shape MailRow
   id: string
@@ -28,6 +32,8 @@ shape MailDetail
   replyId: string
   unread: bool
   archived: bool
+  labels: MailLabel[]
+  labelIds: string[]
   messages: MailMessage[]
 
 shape MailRecipients
@@ -51,12 +57,22 @@ component MailView
     spaceId: string
     apps: WorkspaceApp[]
     revision: number
+  resource page = exactPage() as shape Page
   state selected = ""
   state folder = "inbox"
+  state labelFilter = ""
+  state managingLabels = false
+  state newLabelName = ""
+  state labelActionKey = ""
+  state deletingLabelId = ""
+  state deletingLabelName = ""
+  state deletedLabelId = ""
   state query = ""
   state searchTerm = ""
   state selectedThread = ""
   state threadOwner = ""
+  state editingThreadLabels = false
+  state threadLabelsKey = ""
   state writing = ""
   state reviewing = false
   state changedKey = ""
@@ -67,10 +83,17 @@ component MailView
   derive scope = [accountSpaceScope, mailbox].join("\n")
   derive threadId = threadOwner == scope ? selectedThread : ""
   derive key = [scope, threadId].join("\n")
-  resource rows = mailRows(spaceId, mailbox, folder, searchTerm) with version as shape MailRow[] else empty()
+  resource labels = mailLabels(spaceId, mailbox) with version as shape MailLabel[] else empty()
+  resource rows = mailRows(spaceId, mailbox, folder, labelFilter, searchTerm) with version as shape MailRow[] else empty()
   resource detail = mailDetail(spaceId, mailbox, threadId) with version as shape MailDetail else empty()
   mutation changed as shape Reply queue refreshes rows, detail
+  mutation labelCreated as shape Reply refreshes labels then afterLabelCreate
+  mutation labelDeleted as shape Reply refreshes labels, rows, detail then afterLabelDelete
+  mutation threadLabelsSaved as shape Reply refreshes rows, detail
   derive failure = changedKey == key and not pending(changed) ? match changed { case some(r) => r.error, case none => "" } : ""
+  derive labelCreateError = labelActionKey == scope and not pending(labelCreated) ? match labelCreated { case some(r) => r.error, case none => "" } : ""
+  derive labelDeleteError = labelActionKey == scope and not pending(labelDeleted) ? match labelDeleted { case some(r) => r.error, case none => "" } : ""
+  derive threadLabelsError = threadLabelsKey == key and not pending(threadLabelsSaved) ? match threadLabelsSaved { case some(r) => r.error, case none => "" } : ""
   derive kept = mailDrafts.filter(d => d.key == key)
   derive draft = match first(kept) { case some(d) => d, case none => MailDraft(key=key, mailbox=mailbox, sender=account.address, replyId=(threadId == "" ? "" : detail.replyId), to=(threadId == "" ? "" : detail.target), cc="", subject=(threadId == "" ? "" : detail.title), body="") }
   derive composing = writing == key and kept.length > 0
@@ -81,10 +104,63 @@ component MailView
   derive sendable = complete and reviewing and current(checked) and checked.error == "" and checked.to != ""
   action pickMailbox(value: string)
     selected = value
+    labelFilter = ""
+    managingLabels = false
+    newLabelName = ""
+    labelActionKey = ""
     resetList()
   action pickFolder(value: string)
     folder = value
+    labelFilter = ""
     resetList()
+  action pickLabel(value: string)
+    labelFilter = value
+    back()
+  action toggleManageLabels
+    managingLabels = not managingLabels
+    newLabelName = ""
+    labelActionKey = ""
+  action editNewLabelName(value: string)
+    newLabelName = value
+  action createLabel
+    let trimmed = newLabelName.trim()
+    if mailbox != "" and trimmed != "" and not pending(labelCreated)
+      labelActionKey = scope
+      send labelCreated = createMailLabel(spaceId, mailbox, trimmed)
+  action afterLabelCreate
+    let err = match labelCreated { case some(r) => r.error, case none => "" }
+    if err == ""
+      newLabelName = ""
+  action askDeleteLabel(label: MailLabel)
+    if not pending(labelDeleted)
+      deletingLabelId = label.id
+      deletingLabelName = label.name
+      showModal(`delete-mail-label-${dialogScope}`)
+  action cancelDeleteLabel
+    deletingLabelId = ""
+    deletingLabelName = ""
+    close(`delete-mail-label-${dialogScope}`)
+  action confirmDeleteLabel
+    let target = deletingLabelId
+    if mailbox != "" and target != "" and not pending(labelDeleted)
+      labelActionKey = scope
+      deletedLabelId = target
+      send labelDeleted = deleteMailLabel(spaceId, mailbox, target)
+    cancelDeleteLabel()
+  action afterLabelDelete
+    let err = match labelDeleted { case some(r) => r.error, case none => "" }
+    if err == ""
+      if labelFilter == deletedLabelId
+        labelFilter = ""
+      deletedLabelId = ""
+  action toggleEditThreadLabels
+    editingThreadLabels = not editingThreadLabels
+    threadLabelsKey = ""
+  action toggleThreadLabel(id: string, enabled: bool)
+    if current(detail) and mailbox != "" and threadId != "" and not pending(threadLabelsSaved)
+      let next = enabled ? (detail.labelIds.includes(id) ? detail.labelIds : detail.labelIds.concat([id])) : detail.labelIds.filter(item => item != id)
+      threadLabelsKey = key
+      send threadLabelsSaved = setMailThreadLabels(spaceId, mailbox, threadId, next)
   action resetList
     query = ""
     searchTerm = ""
@@ -98,12 +174,16 @@ component MailView
   action back
     selectedThread = ""
     changedKey = ""
+    editingThreadLabels = false
+    threadLabelsKey = ""
     writing = ""
     reviewing = false
   action open(row: MailRow)
     threadOwner = scope
     selectedThread = row.id
     changedKey = ""
+    editingThreadLabels = false
+    threadLabelsKey = ""
     writing = ""
     reviewing = false
     if row.unread and row.last != ""
@@ -148,6 +228,7 @@ component MailView
     cancelDiscard()
   action retry
     refresh accounts
+    refresh labels
     refresh rows
     refresh detail
   action openWeb(url: string)
@@ -207,11 +288,15 @@ component MailView
         row align-items="center" gap=8
           SettingsButton(label="Back", kind="secondary", enabled=true, press=back, testId="workspace-close")
           box flex=1
+          if current(detail) and labels.length > 0
+            SettingsButton(label=(editingThreadLabels ? "Done" : "Labels"), kind="secondary", enabled=(not pending(threadLabelsSaved)), press=toggleEditThreadLabels, testId="mail-thread-labels-toggle")
           if current(detail) and detail.last != ""
             SettingsButton(label=(detail.unread ? "Mark read" : "Mark unread"), kind="secondary", enabled=(not pending(changed)), press=update("read", detail.unread), testId="mail-read")
             SettingsButton(label=(detail.archived ? "Unarchive" : "Archive"), kind="secondary", enabled=(not pending(changed)), press=update("archived", not detail.archived), testId="mail-archive")
         if failure != ""
           SettingsError(message=failure, testId="mail-state-error")
+        if threadLabelsError != ""
+          SettingsError(message=threadLabelsError, testId="mail-thread-labels-error")
         if failed(detail)
           SettingsError(message="Could not load email.", testId="details-error")
           SettingsButton(label="Retry", kind="secondary", enabled=true, press=retry, testId="details-retry")
@@ -219,6 +304,15 @@ component MailView
           progress aria-label="Loading email"
         else
           text detail.title font="-exact-headline" overflow-wrap="anywhere"
+          if detail.labels.length > 0
+            row gap=6 flex-wrap="wrap" testId="mail-thread-labels"
+              for label in detail.labels key=label.id
+                box border-radius="radius.full" background-color="secondary" testId=`mail-thread-label-${label.id}`
+                  text label.name font="-exact-footnote" color="secondary-foreground" margin="3px 10px"
+          if editingThreadLabels and labels.length > 0
+            SettingsSection(title="Labels")
+              for label, i in labels key=label.id
+                SwitchRow(label=label.name, first=(i == 0), checked=detail.labelIds.includes(label.id), enabled=(not pending(threadLabelsSaved)), native=(page.platform == "ios"), toggle=toggleThreadLabel(label.id), testId=`mail-thread-label-toggle-${label.id}`)
           for message in detail.messages key=message.id
             SettingsSection(title=message.from)
               column gap=8 padding="12px 16px"
@@ -240,6 +334,25 @@ component MailView
               option "Unread" value="unread"
               option "Sent" value="sent"
               option "Archived" value="archived"
+          SettingsRow(label="Label", first=false)
+            if labels.length > 0
+              select value=labelFilter change=pickLabel aria-label="Label" min-width=0 testId="mail-label-filter"
+                option "All labels" value=""
+                for label in labels key=label.id
+                  option label.name value=label.id
+            SettingsButton(label=(managingLabels ? "Done" : "Manage"), kind="secondary", enabled=true, press=toggleManageLabels, testId="mail-labels-manage")
+        if managingLabels
+          SettingsSection(title="Labels")
+            SettingsRow(label="New label", first=true)
+              input type="text" value=newLabelName input=editNewLabelName submit=createLabel aria-label="New label" placeholder="Label name" maxlength=60 disabled=pending(labelCreated) autocorrect="off" flex=1 min-width=0 max-width="20rem" height="control.default" padding="0 10px" box-sizing="border-box" border="1px solid input" border-radius="radius.control" background-color="background" color="foreground" testId="mail-label-name"
+              SettingsButton(label="Add", kind="primary", enabled=(not pending(labelCreated) and newLabelName.trim() != ""), press=createLabel, testId="mail-label-create")
+            for label in labels key=label.id
+              SettingsRow(label=label.name, first=false)
+                SettingsButton(label="Delete", kind="destructive", enabled=(not pending(labelDeleted)), press=askDeleteLabel(label), testId=`mail-label-delete-${label.id}`)
+          if labelCreateError != ""
+            SettingsError(message=labelCreateError, testId="mail-label-create-error")
+          if labelDeleteError != ""
+            SettingsError(message=labelDeleteError, testId="mail-label-delete-error")
         row align-items="center" gap=8
           input type="search" value=query input=editSearch submit=search maxlength=200 aria-label="Search mail" placeholder="Search mail" testId="mail-search" flex=1 min-width=0
           if query.trim() != searchTerm
@@ -266,3 +379,11 @@ component MailView
         row gap=8 justify-content="end"
           SettingsButton(label="Cancel", kind="secondary", enabled=true, press=cancelDiscard, testId="mail-discard-cancel")
           SettingsButton(label="Discard", kind="destructive", enabled=(not mailPending), press=discard, testId="mail-discard-confirm")
+    dialog id=`delete-mail-label-${dialogScope}` aria-label="Delete label" padding=0 border="1px solid border"
+      border-radius="radius.sheet" background-color="popover" color="popover-foreground" width="min(360px, 90vw)" testId="mail-label-delete-dialog"
+      column gap=16 padding=16
+        text `Delete "${deletingLabelName}"?` role="heading" font-weight=600
+        text "This removes the label from all conversations without deleting any emails." color="muted-foreground"
+        row gap=8 justify-content="end"
+          SettingsButton(label="Cancel", kind="secondary", enabled=(not pending(labelDeleted)), press=cancelDeleteLabel, testId="mail-label-delete-cancel")
+          SettingsButton(label="Delete", kind="destructive", enabled=(not pending(labelDeleted)), press=confirmDeleteLabel, testId="mail-label-delete-confirm")

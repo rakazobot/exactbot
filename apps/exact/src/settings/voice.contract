@@ -16,7 +16,12 @@ shape VoiceProvider
   keyless: bool
   minKeyLength: number
   freeformVoice: bool
+  voiceLookup: bool
   serverEndpoint: bool
+  optionalTranscription: bool
+  transcribe: bool
+  speechConnectionId: string
+  speechConnections: LabeledChoice[]
   baseUrl: string
   sttBaseUrl: string
   ttsModel: string
@@ -47,6 +52,13 @@ shape VoiceSettings
 shape VoiceChoices
   items: LabeledChoice[]
 
+shape LookedUpVoice
+  provider: string
+  id: string
+  label: string
+  description: string
+  error: string
+
 shape TranscriptionVocabulary
   value: string
 
@@ -55,10 +67,14 @@ shape TranscriptionEdit
   apiKey: string
   editVocabulary: bool
   vocabulary: string
+  optional: bool
+  enabled: bool
+  changed: bool
+  speechServer: bool
 
-fn noTranscriptionEdit(): TranscriptionEdit = TranscriptionEdit(baseUrl="", apiKey="", editVocabulary=false, vocabulary="")
+fn noTranscriptionEdit(): TranscriptionEdit = TranscriptionEdit(baseUrl="", apiKey="", editVocabulary=false, vocabulary="", optional=false, enabled=true, changed=false, speechServer=false)
 
-fn noProvider(): VoiceProvider = VoiceProvider(id="", name="", available=false, connected=false, hasKey=false, keyless=false, minKeyLength=0, freeformVoice=false, serverEndpoint=false, baseUrl="", sttBaseUrl="", ttsModel="", sttModel="", transcriptionVocabularyLimit=0, transcriptionVocabulary="", voiceId="", realtime=false, realtimeOnly=false, modelConnectionOnly=false, callModel="", callModels=[], speechModel="", canSetSpeechModel=false, listsSpeechModels=false, modelSignIn="", modelSignInKey="", connections=[])
+fn noProvider(): VoiceProvider = VoiceProvider(id="", name="", available=false, connected=false, hasKey=false, keyless=false, minKeyLength=0, freeformVoice=false, voiceLookup=false, serverEndpoint=false, optionalTranscription=false, transcribe=true, speechConnectionId="", speechConnections=[], baseUrl="", sttBaseUrl="", ttsModel="", sttModel="", transcriptionVocabularyLimit=0, transcriptionVocabulary="", voiceId="", realtime=false, realtimeOnly=false, modelConnectionOnly=false, callModel="", callModels=[], speechModel="", canSetSpeechModel=false, listsSpeechModels=false, modelSignIn="", modelSignInKey="", connections=[])
 
 component VoicePane
   inject
@@ -86,15 +102,24 @@ component VoicePane
   state selected = ""
   state editing = false
   state apiKey = ""
+  state speechConnectionId = ""
   state baseUrl = ""
   state ttsModel = ""
   state sttModel = ""
   state sttBaseUrl = ""
   state sttApiKey = ""
+  state transcriptionEnabled = true
+  state transcriptionEnabledEdited = false
   state vocabularyDraft = ""
   state vocabularyEdited = false
   state customVoice = ""
   state enteringVoiceId = false
+  state lookupOpen = false
+  state lookupInput = ""
+  state lookupKey = ""
+  state rememberedVoiceProvider = ""
+  state rememberedVoiceId = ""
+  state rememberedVoiceLabel = ""
   state editingCallModel = false
   state callModelDraft = ""
   derive savedCustomModel = not provider.callModels.map(m => m.key).includes(provider.callModel)
@@ -112,8 +137,15 @@ component VoicePane
   resource vocabulary = voiceTranscriptionVocabulary(provider, baseUrl, sttBaseUrl) as shape TranscriptionVocabulary else empty()
   derive vocabularyValue = vocabularyEdited ? vocabularyDraft : (current(vocabulary) ? vocabulary.value : "")
   mutation saved as shape Reply refreshes settings, choices, speechModels then afterSave
+  mutation lookedUp as shape LookedUpVoice
   derive error = match saved { case some(r) => r.error, case none => "" }
   derive busy = pending(saved)
+  derive lookupBusy = pending(lookedUp)
+  derive lookupResult = match lookedUp { case some(v) => v, case none => LookedUpVoice(provider="", id="", label="", description="", error="") }
+  derive lookupCurrent = not lookupBusy and lookupResult.provider == provider.id and lookupKey == lookupInput.trim() and lookupKey != ""
+  derive lookupFound = lookupCurrent and lookupResult.id != ""
+  derive lookupError = lookupCurrent ? lookupResult.error : ""
+  derive savedVoiceOptionLabel = rememberedVoiceProvider == provider.id and rememberedVoiceId == provider.voiceId and rememberedVoiceLabel != "" ? rememberedVoiceLabel : "Saved voice"
   derive canChooseListedVoice = current(choices) and choices.items.length > 0
   derive changesDefault = provider.id != settings.defaultProvider
   derive sampling = samplePlayback and readAloud.message != ""
@@ -122,7 +154,11 @@ component VoicePane
   derive showDeviceDictation = spaceId == "" and (deviceDictationEnabled or deviceDictationAvailable)
   derive savedDefault = settings.providers.filter(p => p.id == settings.defaultProvider and p.connected and p.available).length > 0
   derive voiceLabel = changesDefault ? (spaceId == "" ? "Choose account default" : "Choose Space default") : "Voice"
-  derive canConnect = provider.available and (provider.serverEndpoint ? baseUrl.trim() != "" : apiKey.trim().length >= provider.minKeyLength)
+  derive hasSpeechServers = provider.speechConnections.length > 0 or speechConnectionId != ""
+  derive speechServerSelected = provider.serverEndpoint and speechConnectionId != ""
+  derive speechServerValid = speechServerSelected and provider.speechConnections.map(s => s.key).includes(speechConnectionId)
+  derive canConnect = provider.available and (provider.serverEndpoint ? (speechServerSelected ? speechServerValid : baseUrl.trim() != "") : apiKey.trim().length >= provider.minKeyLength)
+  derive showTranscriptionFields = provider.serverEndpoint and not speechServerSelected and (not provider.optionalTranscription or transcriptionEnabled)
   derive speechModelDraftChanged = editingSpeechModel and speechModelDraft.trim() != provider.speechModel
   action hearSample
     readSample(spaceId)
@@ -138,6 +174,9 @@ component VoicePane
       cancelConnection()
       customVoice = ""
       enteringVoiceId = false
+      lookupOpen = false
+      lookupInput = ""
+      lookupKey = ""
       editingCallModel = false
       callModelDraft = ""
       editingSpeechModel = false
@@ -150,10 +189,13 @@ component VoicePane
       changing = true
       send saved = connectVoice(spaceId, provider.id, "", "", "", "", "", provider.voiceId, noTranscriptionEdit())
     else
-      baseUrl = provider.baseUrl
+      speechConnectionId = provider.speechConnectionId
+      baseUrl = provider.speechConnectionId != "" ? "" : provider.baseUrl
       sttBaseUrl = provider.sttBaseUrl
       ttsModel = provider.ttsModel
       sttModel = provider.sttModel
+      transcriptionEnabled = provider.transcribe
+      transcriptionEnabledEdited = false
       clearTranscriptionEdit()
       editing = true
   action clearTranscriptionEdit
@@ -163,10 +205,18 @@ component VoicePane
   action cancelConnection
     editing = false
     apiKey = ""
+    speechConnectionId = ""
+    transcriptionEnabled = true
+    transcriptionEnabledEdited = false
     clearTranscriptionEdit()
     changing = false
   action editKey(value: string)
     apiKey = value
+  action editSpeechServer(value: string)
+    speechConnectionId = value
+  action editTranscriptionEnabled(enabled: bool)
+    transcriptionEnabled = enabled
+    transcriptionEnabledEdited = true
   action editUrl(value: string)
     if value.trim() != baseUrl.trim()
       apiKey = ""
@@ -190,6 +240,24 @@ component VoicePane
     customVoice = value
   action enterVoiceId
     enteringVoiceId = true
+  action openVoiceLookup
+    lookupOpen = true
+    lookupInput = ""
+    lookupKey = ""
+  action editLookupVoice(value: string)
+    lookupInput = value
+    lookupKey = ""
+  action checkVoiceId
+    let id = lookupInput.trim()
+    if not busy and not lookupBusy and provider.connected and provider.available and provider.voiceLookup and id != ""
+      lookupKey = id
+      send lookedUp = lookupVoice(spaceId, provider.id, id)
+  action confirmLookedUpVoice
+    if not busy and not lookupBusy and lookupFound
+      rememberedVoiceProvider = provider.id
+      rememberedVoiceId = lookupResult.id
+      rememberedVoiceLabel = lookupResult.label
+      pickVoice(lookupResult.id)
   action editCallModel(value: string)
     editingCallModel = true
     callModelDraft = value.slice(0, 64)
@@ -220,8 +288,12 @@ component VoicePane
     if not busy and canConnect
       stopSample()
       changing = true
-      let transcription = TranscriptionEdit(baseUrl=sttBaseUrl.trim(), apiKey=sttApiKey.trim(), editVocabulary=(provider.transcriptionVocabularyLimit > 0 and vocabularyEdited), vocabulary=vocabularyDraft.trim())
-      send saved = connectVoice(spaceId, provider.id, apiKey.trim(), "", (provider.serverEndpoint ? baseUrl.trim() : ""), ttsModel.trim(), sttModel.trim(), provider.voiceId, transcription)
+      if speechServerSelected
+        let speechOnly = TranscriptionEdit(baseUrl="", apiKey="", editVocabulary=false, vocabulary="", optional=false, enabled=false, changed=false, speechServer=true)
+        send saved = connectVoice(spaceId, provider.id, "", speechConnectionId, "", ttsModel.trim(), "", provider.voiceId, speechOnly)
+      else
+        let transcription = TranscriptionEdit(baseUrl=sttBaseUrl.trim(), apiKey=sttApiKey.trim(), editVocabulary=(provider.transcriptionVocabularyLimit > 0 and vocabularyEdited), vocabulary=vocabularyDraft.trim(), optional=provider.optionalTranscription, enabled=transcriptionEnabled, changed=transcriptionEnabledEdited, speechServer=false)
+        send saved = connectVoice(spaceId, provider.id, apiKey.trim(), "", (provider.serverEndpoint ? baseUrl.trim() : ""), ttsModel.trim(), sttModel.trim(), provider.voiceId, transcription)
   action useConnection(id: string)
     if not busy
       stopSample()
@@ -271,6 +343,9 @@ component VoicePane
       cancelConnection()
       customVoice = ""
       enteringVoiceId = false
+      lookupOpen = false
+      lookupInput = ""
+      lookupKey = ""
       editingCallModel = false
       callModelDraft = ""
       editingSpeechModel = false
@@ -340,7 +415,7 @@ component VoicePane
                   if provider.voiceId == ""
                     option "Choose a voice" value=""
                   else if not choices.items.map(c => c.key).includes(provider.voiceId)
-                    option "Saved voice" value=provider.voiceId
+                    option savedVoiceOptionLabel value=provider.voiceId
                   for c in choices.items key=c.key
                     option c.label value=c.key
               else
@@ -360,6 +435,29 @@ component VoicePane
               else if canChooseListedVoice
                 ActionRow(label="Enter voice ID", destructive=false, busy=busy, first=false,
                   press=enterVoiceId, testId="voice-enter-id")
+            if provider.voiceLookup
+              if lookupOpen
+                SettingsRow(label="Voice ID", first=false)
+                  FormInput(value=lookupInput, label="Voice ID", placeholder="Paste a voice ID", kind="text", disabled=(busy or lookupBusy),
+                    edit=editLookupVoice, submit=checkVoiceId, testId="voice-lookup-input")
+                  SettingsButton(label=(lookupBusy ? "Checking…" : "Check"), kind="secondary", enabled=(not busy and not lookupBusy and lookupInput.trim() != ""),
+                    press=checkVoiceId, testId="voice-lookup-check")
+                if lookupFound
+                  column
+                    box height=1 background-color="border"
+                    row min-height="row.default" padding="8px 16px" gap=12 align-items="center" box-sizing="border-box"
+                      column flex=1 min-width=0 gap=2
+                        text lookupResult.label font-weight=500 line-clamp=1 testId="voice-lookup-name"
+                        if lookupResult.description != ""
+                          text lookupResult.description font="-exact-footnote" color="muted-foreground" line-clamp=2 testId="voice-lookup-description"
+                      SettingsButton(label=(changesDefault ? (spaceId == "" ? "Use as account default" : "Use as Space default") : "Use voice"),
+                        kind="primary", enabled=(not busy and not lookupBusy),
+                        press=confirmLookedUpVoice, testId="voice-lookup-use")
+              else
+                ActionRow(label="Use a voice ID", destructive=false, busy=busy, first=false,
+                  press=openVoiceLookup, testId="voice-lookup-open")
+        if lookupError != ""
+          SettingsError(message=lookupError, testId="voice-lookup-error")
         if error != "" and changing and not busy
           SettingsError(message=error, testId="voice-save-error")
         if provider.id != ""
@@ -387,31 +485,44 @@ component VoicePane
                       enabled=(not busy), press=editConnection, testId="voice-edit-connection")
             else
               if provider.serverEndpoint
-                SettingsRow(label="Server URL", first=true)
-                  FormInput(value=baseUrl, label="Server URL", placeholder="https://", kind="url", disabled=busy,
-                    edit=editUrl, submit=connect, testId="voice-server")
-                if not provider.keyless
-                  SettingsRow(label="Speech API key", first=false)
-                    FormInput(value=apiKey, label="Speech API key", placeholder=(provider.hasKey ? "Paste a replacement key" : "Optional"), kind="password", disabled=busy,
-                      edit=editKey, submit=connect, testId="voice-key")
+                if hasSpeechServers
+                  SettingsRow(label="Speech server", first=true)
+                    select value=speechConnectionId change=editSpeechServer disabled=busy aria-label="Speech server" min-width=0 testId="voice-speech-server"
+                      option "Enter a URL" value=""
+                      for s in provider.speechConnections key=s.key
+                        option `${s.label} (speech only)` value=s.key
+                      if speechConnectionId != "" and not provider.speechConnections.map(s => s.key).includes(speechConnectionId)
+                        option "Unavailable connection" value=speechConnectionId
+                if not speechServerSelected
+                  SettingsRow(label="Server URL", first=(not hasSpeechServers))
+                    FormInput(value=baseUrl, label="Server URL", placeholder="https://", kind="url", disabled=busy,
+                      edit=editUrl, submit=connect, testId="voice-server")
+                  if not provider.keyless
+                    SettingsRow(label="Speech API key", first=false)
+                      FormInput(value=apiKey, label="Speech API key", placeholder=(provider.hasKey ? "Paste a replacement key" : "Optional"), kind="password", disabled=busy,
+                        edit=editKey, submit=connect, testId="voice-key")
                 SettingsRow(label="Speech model", first=false)
                   FormInput(value=ttsModel, label="Speech model", placeholder="Default", kind="text", disabled=busy,
                     edit=editSpeechModel, submit=connect, testId="voice-tts-model")
-                SettingsRow(label="Transcription server URL", first=false)
-                  FormInput(value=sttBaseUrl, label="Transcription server URL", placeholder="Same as Server URL", kind="url", disabled=busy,
-                    edit=editTranscriptionUrl, submit=connect, testId="voice-stt-server")
-                if sttBaseUrl.trim() != ""
-                  SettingsRow(label="Transcription API key", first=false)
-                    FormInput(value=sttApiKey, label="Transcription API key", placeholder="Optional", kind="password", disabled=busy,
-                      edit=editTranscriptionKey, submit=connect, testId="voice-stt-key")
-                SettingsRow(label="Transcription model", first=false)
-                  FormInput(value=sttModel, label="Transcription model", placeholder="Default", kind="text", disabled=busy,
-                    edit=editTranscriptionModel, submit=connect, testId="voice-stt-model")
-                if provider.transcriptionVocabularyLimit > 0
-                  SettingsRow(label="Transcription vocabulary", first=false)
-                    FormInput(value=vocabularyValue, label="Transcription vocabulary", placeholder="Names and terms (optional)",
-                      kind="text", disabled=busy,
-                      edit=editVocabulary, submit=connect, testId="voice-stt-vocabulary")
+                if provider.optionalTranscription and not speechServerSelected
+                  SwitchRow(label="Transcribe audio", first=false, checked=transcriptionEnabled, enabled=(not busy),
+                    native=(page.platform == "ios"), toggle=editTranscriptionEnabled, testId="voice-transcribe")
+                if showTranscriptionFields
+                  SettingsRow(label="Transcription server URL", first=false)
+                    FormInput(value=sttBaseUrl, label="Transcription server URL", placeholder="Same as Server URL", kind="url", disabled=busy,
+                      edit=editTranscriptionUrl, submit=connect, testId="voice-stt-server")
+                  if sttBaseUrl.trim() != ""
+                    SettingsRow(label="Transcription API key", first=false)
+                      FormInput(value=sttApiKey, label="Transcription API key", placeholder="Optional", kind="password", disabled=busy,
+                        edit=editTranscriptionKey, submit=connect, testId="voice-stt-key")
+                  SettingsRow(label="Transcription model", first=false)
+                    FormInput(value=sttModel, label="Transcription model", placeholder="Default", kind="text", disabled=busy,
+                      edit=editTranscriptionModel, submit=connect, testId="voice-stt-model")
+                  if provider.transcriptionVocabularyLimit > 0
+                    SettingsRow(label="Transcription vocabulary", first=false)
+                      FormInput(value=vocabularyValue, label="Transcription vocabulary", placeholder="Names and terms (optional)",
+                        kind="text", disabled=busy,
+                        edit=editVocabulary, submit=connect, testId="voice-stt-vocabulary")
               else if not provider.keyless
                 SettingsRow(label="API key", first=true)
                   FormInput(value=apiKey, label="API key", placeholder=(provider.hasKey ? "Paste a replacement key" : ""), kind="password", disabled=busy,

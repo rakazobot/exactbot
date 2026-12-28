@@ -32,9 +32,13 @@ function recipients(to: string, cc: string) {
 export const mailSources: Pick<
   Sources,
   | "mailAccounts"
+  | "mailLabels"
   | "mailRows"
   | "mailDetail"
   | "changeMailState"
+  | "createMailLabel"
+  | "deleteMailLabel"
+  | "setMailThreadLabels"
   | "reviewMail"
   | "sendWorkspaceMail"
 > = {
@@ -45,14 +49,26 @@ export const mailSources: Pick<
           address: account.address,
         }))
       : [],
-  mailRows: async ([space, mailboxId, view, search], store) => {
+  mailLabels: async ([space, mailboxId], store) =>
+    space && mailboxId
+      ? (await rpc(store, "mail/labels/list", { mailboxId }, { space })).map((label) => ({
+          id: label.id,
+          name: label.name,
+        }))
+      : [],
+  mailRows: async ([space, mailboxId, view, labelId, search], store) => {
     if (!space || !mailboxId) return [];
     const folder: MailFolderView =
       view === "unread" || view === "sent" || view === "archived" ? view : "inbox";
     const { threads } = await rpc(
       store,
       "mail/threads",
-      { mailboxId, folder, ...(search.trim() ? { search: search.trim() } : {}) },
+      {
+        mailboxId,
+        folder,
+        ...(labelId ? { labelId } : {}),
+        ...(search.trim() ? { search: search.trim() } : {}),
+      },
       { space },
     );
     return threads
@@ -73,6 +89,7 @@ export const mailSources: Pick<
     if (detail && (detail.mailboxId !== mailboxId || detail.id !== threadId))
       throw new Refusal("This conversation is unavailable.");
     const messages = detail?.messages ?? [];
+    const threadLabels = detail?.labels ?? [];
     const latest = messages.at(-1);
     const inbound = messages.findLast((message) => !message.sent);
     const target = BotEmailRecipientSchema.safeParse(inbound?.fromAddress ?? latest?.to[0]);
@@ -83,6 +100,11 @@ export const mailSources: Pick<
       replyId: inbound?.id ?? latest?.id ?? "",
       unread: messages.some((m) => !m.sent && m.readAt === null),
       archived: messages.length > 0 && messages.every((m) => Boolean(m.archivedAt)),
+      labels: threadLabels.map((label) => ({
+        id: label.id,
+        name: label.name,
+      })),
+      labelIds: threadLabels.map((label) => label.id),
       messages: messages.map((m) => ({
         id: m.id,
         from: m.fromAddress,
@@ -105,6 +127,18 @@ export const mailSources: Pick<
         },
         { space },
       );
+    }),
+  createMailLabel: ([space, mailboxId, name], store) =>
+    reply(async () => {
+      await rpc(store, "mail/labels/create", { mailboxId, name: name.trim() }, { space });
+    }),
+  deleteMailLabel: ([space, mailboxId, labelId], store) =>
+    reply(async () => {
+      await rpc(store, "mail/labels/delete", { mailboxId, labelId }, { space });
+    }),
+  setMailThreadLabels: ([space, mailboxId, threadId, labelIds], store) =>
+    reply(async () => {
+      await rpc(store, "mail/labels/setOnThread", { mailboxId, threadId, labelIds }, { space });
     }),
   reviewMail: ([open, to, cc]) => {
     if (!open) return { to: "", cc: "", error: "" };

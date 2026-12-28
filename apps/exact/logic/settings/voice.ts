@@ -6,7 +6,7 @@ import {
   voiceConnectionForm,
 } from "@rakazo/contracts";
 import type { Sources } from "../../app.contract.d.ts";
-import { reply, rpc } from "../api/client.ts";
+import { ApiError, Refusal, reply, rethrowBake, rpc } from "../api/client.ts";
 import { modelRef } from "../models/providers.ts";
 
 const voiceScope = (spaceId: string): SettingsScope => (spaceId ? "space" : "account");
@@ -17,6 +17,7 @@ export const voiceSources: Pick<
   | "voiceChoices"
   | "voiceSpeechModels"
   | "voiceTranscriptionVocabulary"
+  | "lookupVoice"
   | "connectVoice"
   | "disconnectVoice"
   | "useIncludedVoice"
@@ -84,7 +85,16 @@ export const voiceSources: Pick<
           keyless: entry.keyless ?? false,
           minKeyLength,
           freeformVoice: entry.freeformVoice ?? false,
+          voiceLookup: entry.voiceLookup === true,
           serverEndpoint,
+          optionalTranscription: entry.optionalTranscription === true,
+          transcribe: credential ? credential.transcribe : true,
+          speechConnectionId:
+            serverEndpoint && credential?.modelCredentialId ? credential.modelCredentialId : "",
+          speechConnections: (entry.speechConnections ?? []).map(({ id, label }) => ({
+            key: id,
+            label,
+          })),
           baseUrl: credential?.endpoint ?? "",
           sttBaseUrl: credential?.sttEndpoint ?? "",
           ttsModel: credential?.ttsModel ?? "",
@@ -147,6 +157,35 @@ export const voiceSources: Pick<
       sttBaseUrl,
     ),
   }),
+  lookupVoice: async ([spaceId, provider, voiceId], store) => {
+    try {
+      const voice = await rpc(
+        store,
+        "voice/lookupVoice",
+        { scope: voiceScope(spaceId), provider, voiceId: voiceId.trim() },
+        { space: spaceId || undefined },
+      );
+      return {
+        provider,
+        id: voice.id,
+        label: voice.label,
+        description: voice.description ?? "",
+        error: "",
+      };
+    } catch (error) {
+      rethrowBake(error);
+      return {
+        provider,
+        id: "",
+        label: "",
+        description: "",
+        error:
+          error instanceof ApiError || error instanceof Refusal
+            ? error.message
+            : "Could not find a voice with that ID.",
+      };
+    }
+  },
   connectVoice: (
     [
       spaceId,
@@ -162,6 +201,24 @@ export const voiceSources: Pick<
     store,
   ) =>
     reply(async () => {
+      if (transcription.speechServer) {
+        await rpc(
+          store,
+          "voice/connect",
+          {
+            provider,
+            apiKey: "",
+            modelCredentialId: modelCredentialId || undefined,
+            ttsModel: ttsModel || undefined,
+            transcriptionEnabled: false,
+            voiceId: voiceId || undefined,
+            scope: voiceScope(spaceId),
+          },
+          { space: spaceId || undefined },
+        );
+        return;
+      }
+      const speechOnly = Boolean(baseUrl) && transcription.optional && !transcription.enabled;
       await rpc(
         store,
         "voice/connect",
@@ -171,11 +228,17 @@ export const voiceSources: Pick<
           modelCredentialId: modelCredentialId || undefined,
           baseUrl: baseUrl || undefined,
           ttsModel: baseUrl ? ttsModel : undefined,
-          sttModel: baseUrl ? sttModel : undefined,
-          sttBaseUrl: baseUrl ? transcription.baseUrl : undefined,
-          sttApiKey: baseUrl && transcription.baseUrl ? transcription.apiKey : undefined,
+          ...(baseUrl && (speechOnly || (transcription.optional && transcription.changed))
+            ? { transcriptionEnabled: transcription.enabled }
+            : {}),
+          sttModel: baseUrl && !speechOnly ? sttModel : undefined,
+          sttBaseUrl: baseUrl && !speechOnly ? transcription.baseUrl : undefined,
+          sttApiKey:
+            baseUrl && !speechOnly && transcription.baseUrl ? transcription.apiKey : undefined,
           transcriptionVocabulary:
-            baseUrl && transcription.editVocabulary ? transcription.vocabulary : undefined,
+            baseUrl && !speechOnly && transcription.editVocabulary
+              ? transcription.vocabulary
+              : undefined,
           voiceId: voiceId || undefined,
           scope: voiceScope(spaceId),
         },

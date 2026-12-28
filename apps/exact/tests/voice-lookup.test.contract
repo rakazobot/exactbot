@@ -1,0 +1,92 @@
+size 390x844
+fail fetch "http://127.0.0.1"
+answer fetch "https://rakazo.test/api/auth/capabilities" with 200 {"passwordAuth":true,"passwordReset":false,"resetUrl":null,"demoAccount":null}
+answer fetch "https://rakazo.test/api/auth/sign-in/email" with 200 {"token":"fixture-token.signature"}
+answer fetch "https://rakazo.test/rpc/me" with 200 {"json":{"userId":"u1","name":"Ada","email":"ada@rakazo.test","spaceId":"s1"}}
+answer fetch "https://rakazo.test/rpc/spaces/list" with 200 {"json":{"current":{"id":"s1","name":"Personal","groups":[],"bots":[]},"spaces":[{"id":"s1","name":"Personal","groups":[],"bots":[]}]}}
+
+test "A provider with voice ID lookup resolves a voice and saves it"
+  answer fetch "https://rakazo.test/rpc/voice/catalog" with 200 {"json":[{"id":"elevenlabs-fixture","name":"ElevenLabs Studio","description":"Custom voice library","transcribe":false,"voiceLookup":true}]}
+  answer fetch "https://rakazo.test/rpc/voice/credentials" with 200 {"json":[{"id":"v1","provider":"elevenlabs-fixture","hasKey":true,"isDefault":true,"voiceId":"warm","speechModel":"","transcribe":false}]}
+  answer fetch "https://rakazo.test/rpc/voice/status" with 200 {"json":{"configured":true,"ready":true,"transcribe":false,"provider":"elevenlabs-fixture","voiceId":"warm"}}
+  answer fetch "https://rakazo.test/rpc/voice/voices" with 200 {"json":[{"id":"warm","label":"Warm"}]}
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  type "home" "/settings/voice"
+  clock data
+  clock settle
+  expect tree has "voice-lookup-open"
+  expect tree missing "voice-lookup-input"
+  tap "voice-lookup-open"
+  expect tree has "voice-lookup-input"
+  expect disabled "voice-lookup-check"
+  type "voice-lookup-input" "missing-id"
+  answer fetch "https://rakazo.test/rpc/voice/lookupVoice" with 404 {"json":{"message":"Voice ID not found"}}
+  tap "voice-lookup-check"
+  clock data
+  expect text "voice-lookup-error" == "Voice ID not found"
+  expect tree missing "voice-lookup-use"
+  type "voice-lookup-input" "  voice-custom-42  "
+  expect tree missing "voice-lookup-error"
+  answer fetch "https://rakazo.test/rpc/voice/lookupVoice" with 200 {"json":{"id":"voice-custom-42","label":"Atlas Narrator","description":"Calm studio baritone"}}
+  tap "voice-lookup-check"
+  clock data
+  expect fetch "https://rakazo.test/rpc/voice/lookupVoice" body.json == {"scope":"account","provider":"elevenlabs-fixture","voiceId":"voice-custom-42"}
+  expect text "voice-lookup-name" == "Atlas Narrator"
+  expect text "voice-lookup-description" == "Calm studio baritone"
+  expect tree has "voice-lookup-use"
+  answer fetch "https://rakazo.test/rpc/voice/setVoice" with 200 {"json":{"configured":true,"ready":true,"transcribe":false,"provider":"elevenlabs-fixture","voiceId":"voice-custom-42"}}
+  answer fetch "https://rakazo.test/rpc/voice/credentials" with 200 {"json":[{"id":"v1","provider":"elevenlabs-fixture","hasKey":true,"isDefault":true,"voiceId":"voice-custom-42","speechModel":"","transcribe":false}]}
+  answer fetch "https://rakazo.test/rpc/voice/status" with 200 {"json":{"configured":true,"ready":true,"transcribe":false,"provider":"elevenlabs-fixture","voiceId":"voice-custom-42"}}
+  tap "voice-lookup-use"
+  clock data
+  expect fetch "https://rakazo.test/rpc/voice/setVoice" body.json == {"provider":"elevenlabs-fixture","voiceId":"voice-custom-42","scope":"account"}
+  expect text "voice-choice" == "voice-custom-42"
+  expect tree missing "voice-lookup-input"
+
+test "A self-hosted voice provider supports saved speech servers and optional transcription"
+  answer fetch "https://rakazo.test/rpc/voice/catalog" with 200 {"json":[{"id":"openai-compatible","name":"Self-hosted","description":"","transcribe":true,"serverEndpoint":true,"optionalTranscription":true,"transcriptionVocabulary":true,"speechConnections":[{"id":"mc-speech-1","label":"Local Kokoro"}]}]}
+  answer fetch "https://rakazo.test/rpc/voice/credentials" with 200 {"json":[]}
+  answer fetch "https://rakazo.test/rpc/voice/status" with 200 {"json":{"configured":false,"ready":false,"transcribe":false,"provider":null,"voiceId":""}}
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  type "home" "/settings/voice"
+  clock data
+  clock settle
+  tap "voice-edit-connection"
+  expect tree has "voice-speech-server"
+  expect tree has "voice-server"
+  expect tree has "voice-transcribe"
+  expect tree has "voice-stt-server"
+  tap "voice-transcribe"
+  expect tree missing "voice-stt-server"
+  expect tree missing "voice-stt-model"
+  expect tree missing "voice-stt-vocabulary"
+  type "voice-server" "https://tts.rakazo.test/v1"
+  type "voice-tts-model" "kokoro-v1"
+  answer fetch "https://rakazo.test/rpc/voice/connect" with 200 {"json":{"id":"v1","provider":"openai-compatible","hasKey":false,"isDefault":true,"voiceId":"af_heart","speechModel":"","transcribe":false,"endpoint":"https://tts.rakazo.test/v1","ttsModel":"kokoro-v1"}}
+  answer fetch "https://rakazo.test/rpc/voice/credentials" with 200 {"json":[{"id":"v1","provider":"openai-compatible","hasKey":false,"isDefault":true,"voiceId":"af_heart","speechModel":"","transcribe":false,"endpoint":"https://tts.rakazo.test/v1","ttsModel":"kokoro-v1"}]}
+  answer fetch "https://rakazo.test/rpc/voice/status" with 200 {"json":{"configured":true,"ready":true,"transcribe":false,"provider":"openai-compatible","voiceId":"af_heart"}}
+  answer fetch "https://rakazo.test/rpc/voice/voices" with 200 {"json":[{"id":"af_heart","label":"Heart"}]}
+  tap "voice-connect"
+  clock data
+  expect fetch "https://rakazo.test/rpc/voice/connect" body.json == {"provider":"openai-compatible","apiKey":"","baseUrl":"https://tts.rakazo.test/v1","ttsModel":"kokoro-v1","transcriptionEnabled":false,"scope":"account"}
+  tap "voice-edit-connection"
+  expect tree missing "voice-stt-server"
+  type "voice-speech-server" "mc-speech-1"
+  expect tree missing "voice-server"
+  expect tree missing "voice-key"
+  expect tree missing "voice-transcribe"
+  expect tree has "voice-tts-model"
+  expect enabled "voice-connect"
+  answer fetch "https://rakazo.test/rpc/voice/connect" with 200 {"json":{"id":"v1","provider":"openai-compatible","hasKey":false,"modelCredentialId":"mc-speech-1","isDefault":true,"voiceId":"af_heart","speechModel":"","transcribe":false,"ttsModel":"kokoro-v1"}}
+  answer fetch "https://rakazo.test/rpc/voice/credentials" with 200 {"json":[{"id":"v1","provider":"openai-compatible","hasKey":false,"modelCredentialId":"mc-speech-1","isDefault":true,"voiceId":"af_heart","speechModel":"","transcribe":false,"ttsModel":"kokoro-v1"}]}
+  tap "voice-connect"
+  clock data
+  expect fetch "https://rakazo.test/rpc/voice/connect" body.json == {"provider":"openai-compatible","apiKey":"","modelCredentialId":"mc-speech-1","ttsModel":"kokoro-v1","transcriptionEnabled":false,"voiceId":"af_heart","scope":"account"}
